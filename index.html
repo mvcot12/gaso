@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Control de Gasolina</title>
+    <!-- Estilos CSS para que se vea como una app nativa de iPhone -->
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; padding: 20px; background: #f2f2f7; margin: 0; }
+        h2 { text-align: center; color: #1c1c1e; }
+        .card { background: white; padding: 20px; border-radius: 12px; margin-bottom: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+        label { font-weight: bold; font-size: 14px; color: #8e8e93; }
+        input { width: 100%; padding: 12px; margin: 8px 0 16px; border: 1px solid #d1d1d6; border-radius: 8px; box-sizing: border-box; font-size: 16px; }
+        button { width: 100%; padding: 15px; background: #007aff; color: white; border: none; border-radius: 10px; font-size: 16px; font-weight: bold; cursor: pointer; }
+        button:active { background: #0056b3; }
+        .record { border-bottom: 1px solid #e5e5ea; padding: 12px 0; font-size: 14px; color: #3a3a3c; }
+        .record:last-child { border-bottom: none; }
+        .highlight { font-weight: bold; color: #34c759; }
+    </style>
+</head>
+<body>
+
+    <h2>Control de Gasolina</h2>
+
+    <!-- Formulario de entrada de datos -->
+    <div class="card">
+        <label>Costo de gasolina ($)</label>
+        <input type="number" id="costo" placeholder="Ej: 10.50" step="0.01">
+
+        <label>Kilometraje en el tablero (km)</label>
+        <input type="number" id="km" placeholder="Ej: 45000">
+
+        <button onclick="guardarRegistro()">Guardar Registro</button>
+    </div>
+
+    <!-- Sección de resumen mensual -->
+    <div class="card">
+        <h3>Resumen del Mes Actual</h3>
+        <p id="gastoMes">Gastado este mes: $0.00</p>
+        <p id="rendimientoMes">Rendimiento: Esperando más datos...</p>
+    </div>
+
+    <!-- Sección del historial de registros -->
+    <div class="card">
+        <h3>Historial de Registros</h3>
+        <div id="historial"></div>
+    </div>
+
+    <!-- Lógica de programación (JavaScript) -->
+    <script>
+        // Esta función se ejecuta cuando presionas el botón
+        function guardarRegistro() {
+            // Obtenemos los valores que escribiste
+            const costo = parseFloat(document.getElementById('costo').value);
+            const km = parseInt(document.getElementById('km').value);
+
+            // Validamos que hayas ingresado números válidos
+            if (isNaN(costo) || isNaN(km)) {
+                alert("Por favor, ingresa números válidos.");
+                return;
+            }
+
+            // Obtenemos la fecha y hora exacta del sistema del iPhone
+            const ahora = new Date();
+            const fechaString = ahora.toLocaleDateString('es-ES');
+            const horaString = ahora.toLocaleTimeString('es-ES', {hour: '2-digit', minute:'2-digit'});
+            const mesActual = ahora.getMonth(); // 0 es Enero, 11 es Diciembre
+            const anioActual = ahora.getFullYear();
+
+            // Creamos un objeto con la información de este registro
+            const nuevoRegistro = {
+                costo: costo,
+                km: km,
+                fecha: fechaString,
+                hora: horaString,
+                mes: mesActual,
+                anio: anioActual
+            };
+
+            // Recuperamos la memoria local (localStorage). Si está vacía, iniciamos una lista vacía [].
+            let registros = JSON.parse(localStorage.getItem('datosGasolina')) || [];
+            
+            // Añadimos el nuevo registro a la lista
+            registros.push(nuevoRegistro);
+            
+            // Guardamos la lista actualizada de vuelta en la memoria del iPhone
+            localStorage.setItem('datosGasolina', JSON.stringify(registros));
+
+            // Limpiamos las casillas para el siguiente uso
+            document.getElementById('costo').value = '';
+            document.getElementById('km').value = '';
+
+            // Actualizamos la pantalla
+            actualizarPantalla();
+        }
+
+        // Función para calcular y mostrar los datos en pantalla
+        function actualizarPantalla() {
+            let registros = JSON.parse(localStorage.getItem('datosGasolina')) || [];
+            const historialDiv = document.getElementById('historial');
+            const gastoMesP = document.getElementById('gastoMes');
+            const rendimientoMesP = document.getElementById('rendimientoMes');
+            
+            historialDiv.innerHTML = ''; // Limpiamos la lista visual
+
+            if (registros.length === 0) {
+                historialDiv.innerHTML = '<p>No hay registros todavía.</p>';
+                return;
+            }
+
+            // Variables para los cálculos del mes actual
+            const ahora = new Date();
+            const mesActual = ahora.getMonth();
+            const anioActual = ahora.getFullYear();
+            let gastoTotalMes = 0;
+
+            // Recorremos los registros de atrás para adelante (para ver los más nuevos primero)
+            for (let i = registros.length - 1; i >= 0; i--) {
+                const reg = registros[i];
+                let infoExtra = "";
+
+                // Si no es el primer registro que hiciste, calculamos el rendimiento
+                if (i > 0) {
+                    const regAnterior = registros[i - 1];
+                    const kmRecorridos = reg.km - regAnterior.km;
+                    const costoAnterior = regAnterior.costo;
+                    
+                    // Calculamos cuántos km rindió por cada dólar del gasto anterior
+                    const kmPorDolar = (kmRecorridos / costoAnterior).toFixed(2);
+                    infoExtra = `<br><span class="highlight">Recorriste ${kmRecorridos} km</span> (Rindió ${kmPorDolar} km/$)`;
+                } else {
+                    infoExtra = `<br><i>Punto de partida (sin datos previos para comparar)</i>`;
+                }
+
+                // Sumamos los gastos si coinciden con el mes y año actual
+                if (reg.mes === mesActual && reg.anio === anioActual) {
+                    gastoTotalMes += reg.costo;
+                }
+
+                // Creamos el bloque visual para el historial
+                const div = document.createElement('div');
+                div.className = 'record';
+                div.innerHTML = `<strong>${reg.fecha} ${reg.hora}</strong><br>
+                                 Costo: $${reg.costo.toFixed(2)} | Odómetro: ${reg.km} km
+                                 ${infoExtra}`;
+                historialDiv.appendChild(div);
+            }
+
+            // Mostramos los totales del mes
+            gastoMesP.innerHTML = `Gastado este mes: <strong>$${gastoTotalMes.toFixed(2)}</strong>`;
+            
+            if (registros.length > 1) {
+                rendimientoMesP.innerHTML = "Revisa el historial abajo para ver el rendimiento entre cargas.";
+            }
+        }
+
+        // Al abrir la app, cargamos los datos guardados
+        window.onload = actualizarPantalla;
+    </script>
+</body>
+</html>
